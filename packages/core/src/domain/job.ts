@@ -39,7 +39,9 @@ export const PROCESSING_STATES = [
 export type ProcessingState = (typeof PROCESSING_STATES)[number];
 
 export const JOB_TRANSITIONS: Record<JobState, readonly JobState[]> = {
-  queued: [],
+  // A job parked in `queued` (never produced by the pipeline today, but a valid
+  // state) must still be able to start or be cancelled instead of being stuck.
+  queued: ['ingesting', 'transcribing', 'researching', 'planning', 'failed', 'cancelled'],
   ingesting: ['transcribing', 'failed', 'cancelled'],
   transcribing: ['planning', 'failed', 'cancelled'],
   researching: ['awaiting_subtopic', 'failed', 'cancelled'],

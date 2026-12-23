@@ -93,8 +93,12 @@ export function NewJobWizard() {
         window.location.href = '/login';
         return;
       }
-      const data = (await res.json().catch(() => ({}))) as { job?: { id: string }; error?: string };
-      if (!res.ok || !data.job) throw new Error(data.error ?? 'Could not create the job.');
+      const data = (await res.json().catch(() => ({}))) as {
+        job?: { id: string };
+        error?: string;
+        message?: string;
+      };
+      if (!res.ok || !data.job) throw new Error(data.message ?? data.error ?? 'Could not create the job.');
       router.push(`/jobs/${data.job.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong.');

@@ -30,11 +30,10 @@ if [[ $UNITS_ONLY -eq 0 ]]; then
   (cd "$REPO" && pnpm install --frozen-lockfile)
 
   echo "==> Building web (Next.js standalone)"
+  # postbuild (apps/web/scripts/copy-standalone-assets.mjs) copies .next/static
+  # and public/ into the standalone bundle — required, otherwise every
+  # /_next/static/* request 404s and the UI fails to load.
   (cd "$REPO" && DATA_DIR="$DATA_DIR" pnpm --filter @video-workflow/web build)
-  # The standalone server expects .next/static and public next to server.js.
-  mkdir -p "$REPO/apps/web/.next/standalone/apps/web/.next"
-  ln -sfn "$REPO/apps/web/.next/static" "$REPO/apps/web/.next/standalone/apps/web/.next/static"
-  ln -sfn "$REPO/apps/web/public" "$REPO/apps/web/.next/standalone/apps/web/public"
 
   echo "==> Creating Python venvs in $VENV_ROOT"
   if [[ ! -x "$VENV_ROOT/venv-whisper/bin/python" ]]; then

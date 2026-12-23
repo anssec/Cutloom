@@ -88,6 +88,20 @@ describe('DELETE /api/jobs/[id]', () => {
     expect(getJob(getDb(), job.id)).toBeNull();
   });
 
+  it('reports worker_running (no force offer) while a live worker is processing', async () => {
+    const job = createJob(getDb(), {
+      mode: 'url',
+      format: 'short',
+      targetDurationSec: 60,
+      input: { url: 'https://www.youtube.com/watch?v=abc' },
+    });
+    touchWorkerHeartbeat(getDb());
+    const res = await DELETE(request(job.id), { params: Promise.resolve({ id: job.id }) });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: 'worker_running' });
+    expect(getJob(getDb(), job.id)).not.toBeNull();
+  });
+
   it('refuses the force path while a worker heartbeat is fresh', async () => {
     const job = createJob(getDb(), {
       mode: 'url',

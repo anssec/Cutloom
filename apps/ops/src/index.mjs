@@ -5,9 +5,15 @@ import { EDITABLE_ENV, maskEnvValues, parseEnvValues, tokenMatches, updateEnvTex
 import { nativeAction, nativeLogs, nativeProcessInfo, nativeServiceStatus } from './native.mjs';
 
 const PORT = Number(process.env.OPS_PORT ?? 4100);
+// The sidecar controls systemd services, so it only ever listens on loopback:
+// the web app proxies to it (OPS_URL=http://127.0.0.1:4100).
+const HOST = process.env.OPS_HOST ?? '127.0.0.1';
+// Defaults resolve from the repo root (apps/ops/src -> ../../..) so nothing is
+// pinned to one machine; deploy/native-install.sh still sets them explicitly.
+const REPO_ROOT = path.resolve(import.meta.dirname, '../../..');
 const TOKEN = process.env.OPS_TOKEN ?? '';
-const ENV_FILE = process.env.ENV_FILE ?? '/project/.env';
-const DATA_DIR = process.env.DATA_DIR ?? '/data';
+const ENV_FILE = process.env.ENV_FILE ?? path.join(REPO_ROOT, '.env');
+const DATA_DIR = process.env.DATA_DIR ?? path.join(REPO_ROOT, 'data');
 const MAX_BODY = 64 * 1024;
 
 if (TOKEN.length < 16) {
@@ -224,6 +230,6 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`ops agent listening on port ${PORT}`);
+server.listen(PORT, HOST, () => {
+  console.log(`ops agent listening on ${HOST}:${PORT}`);
 });

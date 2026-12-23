@@ -76,7 +76,11 @@ export function JobPageClient({ jobId }: { jobId: string }) {
 
   const state = detail?.job.state;
   useEffect(() => {
-    if (!state || state === 'completed' || state === 'cancelled' || state === 'failed') return;
+    if (!state) return;
+    if (state === 'completed' || state === 'cancelled' || state === 'failed') return;
+    // `awaiting_*` states only change when the owner acts in the UI, which
+    // refetches explicitly — polling them forever just burns requests.
+    if (state.startsWith('awaiting_')) return;
     const timer = setInterval(() => {
       void fetchDetail();
     }, 2000);
@@ -139,7 +143,7 @@ export function JobPageClient({ jobId }: { jobId: string }) {
   const instagramVersion = getLatestMetadataVersion(detail, 'instagram');
   const metadata = metadataSummary(detail);
   const processing = isProcessing(job.state);
-  const terminal = job.state === 'completed' || job.state === 'cancelled';
+  const terminal = job.state === 'completed' || job.state === 'cancelled' || job.state === 'failed';
 
   const scriptDoneStates = [
     'awaiting_script_approval',
@@ -196,7 +200,7 @@ export function JobPageClient({ jobId }: { jobId: string }) {
             </button>
           )}
           {(!processing || detail?.workerAlive === false) && (
-            <DeleteJobButton jobId={job.id} onError={setActionError} />
+            <DeleteJobButton jobId={job.id} redirectTo="/" onError={setActionError} />
           )}
         </div>
       </header>

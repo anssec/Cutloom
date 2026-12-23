@@ -92,18 +92,23 @@ export const DELETE = withApiErrors(async (
   // heartbeat is recent, so a live render is never pulled out from under itself.
   const force = new URL(request.url).searchParams.get('force') === '1';
   if (isProcessingState(job.state)) {
-    if (!force) {
-      return jsonError(
-        409,
-        'job_processing',
-        'Cancel the running job first, wait for it to stop, then delete it.',
-      );
-    }
+    // Distinguish "a worker is really rendering this" (409 worker_running, never
+    // force-deletable) from "the job is stuck because the worker is gone"
+    // (409 job_processing, which the UI offers to delete anyway).
     if (isWorkerAlive(db)) {
       return jsonError(
         409,
         'worker_running',
-        'The worker is still running and may be working on this job. Cancel the job and wait for it to stop first.',
+        job.cancelRequested
+          ? 'The worker is stopping this job right now. Try deleting again in a few seconds.'
+          : 'The worker is still processing this job. Cancel it, wait for it to stop, then delete it.',
+      );
+    }
+    if (!force) {
+      return jsonError(
+        409,
+        'job_processing',
+        'This job is stuck in a running state. Delete it anyway?',
       );
     }
   }
