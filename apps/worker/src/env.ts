@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 
 export function loadMountedEnvFile(): void {
-  const file = process.env.ENV_FILE ?? '/config/.env';
+  const file = process.env.ENV_FILE ?? path.resolve(process.cwd(), '../../.env');
   if (!existsSync(file)) return;
   try {
     const text = readFileSync(file, 'utf8');

@@ -18,8 +18,9 @@ export interface WorkerConfig {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
+  const dataDir = env.DATA_DIR ?? path.resolve(process.cwd(), '../../data');
   return {
-    dataDir: env.DATA_DIR ?? path.resolve(process.cwd(), '../../data'),
+    dataDir,
     deepseekApiKey: env.DEEPSEEK_API_KEY ?? '',
     deepseekBaseUrl: env.DEEPSEEK_BASE_URL ?? 'https://api.deepseek.com',
     deepseekModel: env.DEEPSEEK_MODEL ?? 'deepseek-chat',
@@ -27,8 +28,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
     whisperPython: env.WHISPER_PYTHON ?? 'python3',
     ytdlpPath: env.YTDLP_PATH ?? 'yt-dlp',
     voicePython: env.VOICE_PYTHON ?? 'python3',
-    voiceReference: env.VOICE_REFERENCE ?? '/data/voices/owner/reference.wav',
-    voiceReferenceHi: env.VOICE_REFERENCE_HI ?? '/data/voices/owner/reference-hi.wav',
+    voiceReference: env.VOICE_REFERENCE ?? path.join(dataDir, 'voices/owner/reference.wav'),
+    voiceReferenceHi: env.VOICE_REFERENCE_HI ?? path.join(dataDir, 'voices/owner/reference-hi.wav'),
     pollMs: Number(env.WORKER_POLL_MS ?? 2000),
   };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { demuxDockerLogs, maskEnvValues, parseEnvValues, tokenMatches, updateEnvText, validateChanges } from '../src/lib.mjs';
+import { maskEnvValues, parseEnvValues, tokenMatches, updateEnvText, validateChanges } from '../src/lib.mjs';
 
 describe('env helpers', () => {
   it('updates existing keys, appends new ones and preserves comments and unknown keys', () => {
@@ -42,22 +42,5 @@ describe('tokenMatches', () => {
     expect(tokenMatches('Bearer abc124', 'abc123')).toBe(false);
     expect(tokenMatches('abc123', 'abc123')).toBe(false);
     expect(tokenMatches(undefined, 'abc123')).toBe(false);
-  });
-});
-
-describe('demuxDockerLogs', () => {
-  it('concatenates multiplexed stdout and stderr frames', () => {
-    const frame = (text) => {
-      const payload = Buffer.from(text);
-      const header = Buffer.alloc(8);
-      header[0] = 1;
-      header.writeUInt32BE(payload.length, 4);
-      return Buffer.concat([header, payload]);
-    };
-    const buffer = Buffer.concat([frame('hello\n'), frame('world\n')]);
-    expect(demuxDockerLogs(buffer)).toBe('hello\nworld\n');
-  });
-  it('falls back to raw text for non-multiplexed output', () => {
-    expect(demuxDockerLogs(Buffer.from('plain log'))).toBe('plain log');
   });
 });

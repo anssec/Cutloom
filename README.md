@@ -17,7 +17,7 @@ Not built yet (M2-M3): topic mode and script approval, voiceover recording / AI 
 ## Prerequisites
 
 - Local development: Node 22+ (Node 24 is fine) and pnpm 12 (`corepack enable pnpm`). ffmpeg is only needed locally if you want the ffmpeg render smoke test to run.
-- Server: Ubuntu with Docker and Docker Compose; internet access for DeepSeek, YouTube downloads and (first-run) Whisper model download.
+- Server: Ubuntu with Node 22+ / pnpm 12, ffmpeg (with `libass`), python3 + `uv`, and systemd user services; internet access for DeepSeek, YouTube downloads and (first-run) Whisper model download.
 - A DeepSeek API key.
 
 ## Setup
@@ -51,31 +51,19 @@ pnpm test
 pnpm build
 ```
 
-The ffmpeg render smoke test skips itself on a machine whose ffmpeg lacks the `ass` filter (the local Mac build here does). Run it in the worker Docker image on the server; the worker image installs Debian ffmpeg with libass, faster-whisper and yt-dlp.
+The ffmpeg render smoke test skips itself on a machine whose ffmpeg lacks the `ass` filter (the local Mac build here does). On the server the host ffmpeg has `libass`, and `deploy/native-install.sh` provides faster-whisper and yt-dlp in Python venvs, so the full worker test suite runs natively (`pnpm --filter @video-workflow/worker test`).
 
 ## Deploying on the home server
 
-The server is `lenovo.local` at `192.168.29.101` (Ubuntu 26.04, Docker 29 + Compose v5, 18 GiB RAM, no GPU); DHCP may change the LAN address, while the Tailscale address `100.119.72.103` is stable. The app listens on host port **3100**.
+The server is `lenovo.local` at `192.168.29.101` (Ubuntu 26.04, 18 GiB RAM, no GPU); DHCP may change the LAN address, while the Tailscale address `100.119.72.103` is stable. The app listens on host port **3100**.
 
-- Host data directory: `/mnt/nas/video-workflow` (mounted into containers at `/data`).
-- Layout: `/data/app.sqlite3`, `/data/jobs/<job_id>/{input,audio,render,logs}/`, `/data/models/whisper/`.
+The stack runs **natively, with no Docker**: three processes supervised by `systemd --user`
+units — ops sidecar (bound to `127.0.0.1:4100`), Next.js web on port 3100, and the media
+worker. The ops sidecar drives those units through `systemctl --user` / `journalctl`, so
+the Ops dashboard still shows status, streams logs and restarts/stops the services.
 
-Copy the repo to the server (or clone it), create `.env` there with real values (never commit it), then:
-
-```bash
-docker compose config
-docker compose up -d --build
-docker compose ps
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3100/login
-```
-
-### Running natively (systemd --user, no Docker)
-
-The stack also runs bare-metal on the host: the same three processes (ops sidecar on
-`127.0.0.1:4100`, Next.js web on port 3100, media worker) are supervised by
-`systemd --user` units. The ops sidecar switches to a systemd backend when
-`OPS_BACKEND=native`, so the Ops dashboard can still show status, stream journal
-logs and restart/stop the web and worker services. No Docker daemon is needed.
+- Host data directory: `/mnt/nas/video-workflow` (`DATA_DIR`).
+- Layout: `app.sqlite3`, `jobs/<job_id>/{input,audio,render,logs}/`, `models/{whisper,huggingface}/`, `voices/owner/reference.wav`.
 
 ```bash
 ./deploy/native-install.sh          # deps, web build, python venvs, units, restart
@@ -96,9 +84,9 @@ What the script sets up:
   unconfined Chromium (Playwright build or `/usr/bin/chromium`); the snap Chromium
   is confined and cannot read job directories outside `$HOME`.
 
-Migrating from the Docker deployment: containers ran as root, so the data directory
-(`app.sqlite3`, `jobs/`, `models/`) may be root-owned and the native services will
-fail with `attempt to write a readonly database`. Fix it once with:
+The data directory must be writable by the user running the services. If it was
+created by a previous containerised run (root-owned `app.sqlite3` / `jobs/`), the
+services fail with `attempt to write a readonly database`; fix it once with:
 
 ```bash
 sudo chown -R "$USER":"$USER" /mnt/nas/video-workflow
@@ -112,13 +100,14 @@ journalctl --user -u video-workflow-worker -f
 systemctl --user restart video-workflow-worker
 ```
 
-Run the worker tests inside the image (only if you are still using the Docker path):
+Run the test suites on the host:
 
 ```bash
-docker compose run --rm worker pnpm --filter @video-workflow/worker test
+pnpm test          # ops + worker + web (vitest)
+pnpm typecheck
 ```
 
-First run of a transcription downloads the faster-whisper model into `/data/models/whisper`; expect that first job to be slower.
+First run of a transcription downloads the faster-whisper model into `<DATA_DIR>/models/whisper`; expect that first job to be slower.
 
 ## Job flow
 
@@ -159,17 +148,17 @@ Choose **From a topic** in the New video wizard and enter a subject. The job run
 
 1. **Research** - free web search (DuckDuckGo HTML + Google News RSS fallback) looks for current coverage, then the AI proposes 5 specific subtopics with angle, hook, why it is trending and source links. Pick one (or ask for fresh ideas). When `ANTIGRAVITY_CLI` is configured, **topic research (subtopics) and the script proofread try Antigravity first** (model `gemini-4-hydrogen-high`, effort `high`), then fall back to TokenHarbor/TokenRouter. The research prompt is capped to 6 results with short snippets to keep token use down. Configure the model/effort/task list with `ANTIGRAVITY_MODEL`, `ANTIGRAVITY_EFFORT` and `ANTIGRAVITY_TASKS` (default `topic_subtopics,topic_script_proofread`).
 2. **Script review** - the AI writes a spoken hook, 4-7 scenes (narration, on-screen headline, key points, optional stat, stock query and visual prompt), CTA and title options. A second **proofreading pass** then checks spelling, grammar, punctuation and whether the hook, scenes, on-screen text, key points, stat and CTA tell one coherent story; it fixes issues without changing facts or meaning and returns only the changed fields as patches (cheap in output tokens). The review screen shows a **Proofread and meaning check** panel with a 2-3 sentence summary of what the whole video says and the list of fixes, so you can check the meaning before approving. The topic form has a **Proofread script before review** checkbox (on by default). The key points (always short English on-screen labels) and stat are what the motion graphics show on screen. Edit anything, save, approve, regenerate or send change requests.
-3. **Voiceover** - after script approval the worker generates the narration using the saved **voice profile** (`/data/voices/owner/reference.wav`, cloned with Chatterbox on CPU), then transcribes that audio for captions and timing.
+3. **Voiceover** - after script approval the worker generates the narration using the saved **voice profile** (`<DATA_DIR>/voices/owner/reference.wav`, cloned with Chatterbox on CPU), then transcribes that audio for captions and timing.
 4. **Visual style** - on the topic form choose **Stock photos** (default) or **Animated explainer (beta)**. Stock uses real photos. Animated is code-drawn (big kinetic type, count-up numbers and bars parsed from the script's key points, chapter rail and captions) with no photos or network calls, in five styles: **Auto** (picks from the topic's content type), **Data Poster** (finance/business), **Tech Blueprint** (AI/tech), **Clean Vector** (science/explainers), **Editorial News** (news/maps) and **Kinetic Shorts** (neon short-form). The choice is stored on the job (`visualStyle: "stock" | "animated"`, `animatedStyle`) and can be overridden globally with `TOPIC_RENDERER=animated`.
-5. **Render** - the default stock-photo renderer picks one real photo per chapter (from the scene's `stockQuery`, cached under `/data/cache/stock`), and renders an HTML/CSS/GSAP HyperFrames composition over it in headless Chromium: full-bleed photo with a slow Ken Burns move and dark scrim, kinetic headline, English key-point chips, stat card, progress bar, chapter counter and word-highlighted captions. Photos come from Wikimedia Commons (falling back to Openverse), are free-licence works, and the job page's activity feed lists the required credits; chapters without a photo get a branded gradient card. The cloned voiceover is muxed after rendering. Chapter timing includes the spoken hook and CTA. If the stock stage fails (no network or no usable photos) the worker falls back to the Three.js WebGL 3D scene, then to the 2D HyperFrames motion renderer, then to the older ffmpeg/ASS renderer. `TOPIC_RENDERER=stock`, `animated`, `3d`, `2d`, `hyperframes` or `ass` can force a stage.
+5. **Render** - the default stock-photo renderer picks one real photo per chapter (from the scene's `stockQuery`, cached under `<DATA_DIR>/cache/stock`), and renders an HTML/CSS/GSAP HyperFrames composition over it in headless Chromium: full-bleed photo with a slow Ken Burns move and dark scrim, kinetic headline, English key-point chips, stat card, progress bar, chapter counter and word-highlighted captions. Photos come from Wikimedia Commons (falling back to Openverse), are free-licence works, and the job page's activity feed lists the required credits; chapters without a photo get a branded gradient card. The cloned voiceover is muxed after rendering. Chapter timing includes the spoken hook and CTA. If the stock stage fails (no network or no usable photos) the worker falls back to the Three.js WebGL 3D scene, then to the 2D HyperFrames motion renderer, then to the older ffmpeg/ASS renderer. `TOPIC_RENDERER=stock`, `animated`, `3d`, `2d`, `hyperframes` or `ass` can force a stage.
 6. **Edit captions while it works** - as soon as the transcript exists (during planning/rendering, or later at video review) the job page shows **Edit captions**. Click any caption line and type the corrected spelling directly, then **Save & re-render video**. Your edits stay in place while the page polls for progress. The renderer uses the latest caption track; if a render is already running it renders again with the new spellings, and if the video is already ready it goes back to rendering automatically. Timing and the voiceover are not changed.
 7. At video review, **Re-render** renders the same script, voiceover, plan and captions again (useful after a renderer update or a caption fix), while **Regenerate** asks the AI to re-plan/rewrite. Then the normal video review → metadata → publish flow.
 
-The voice-cloning dependencies (Chatterbox, PyTorch CPU) are in a separate `/opt/voice-venv` inside the worker image. The first generation loads the model from `/data/models/huggingface` (already cached on the server); on the i3 CPU voiceovers are slow (roughly 5-7× realtime), so short topic videos are much faster than long ones. English topics use the Nano/Turbo model; Devanagari (Hindi) topics use the multilingual model.
+The voice-cloning dependencies (Chatterbox, PyTorch CPU) live in a separate venv, `~/.local/share/video-workflow/venv-voice` (see `deploy/native-install.sh`). The first generation loads the model from `<DATA_DIR>/models/huggingface` (already cached on the server); on the i3 CPU voiceovers are slow (roughly 5-7× realtime), so short topic videos are much faster than long ones. English topics use the Nano/Turbo model; Devanagari (Hindi) topics use the multilingual model.
 
 There are two voice profiles:
-- English: `/data/voices/owner/reference.wav` (`VOICE_REFERENCE`)
-- Hindi/Hinglish: `/data/voices/owner/reference-hi.wav` (`VOICE_REFERENCE_HI`)
+- English: `<DATA_DIR>/voices/owner/reference.wav` (`VOICE_REFERENCE`)
+- Hindi/Hinglish: `<DATA_DIR>/voices/owner/reference-hi.wav` (`VOICE_REFERENCE_HI`)
 
 Choose **English** or **Hinglish (Hindi voice)** in the topic form. Hinglish writes Hindi narration in Devanagari (common English words allowed) and uses the multilingual voice model with your Hindi profile; captions are shown as Latin-script Hinglish. English uses the English profile and the Nano/Turbo model.
 
@@ -177,7 +166,7 @@ To replace either profile, upload a clean 30-120 s WAV/MP3 to the server and con
 
 ## Topic renderers and Chromium
 
-The worker image installs Chromium, the HyperFrames CLI and the `three` package. All topic animations are deterministic: every frame is drawn from timeline time, and the same script renders the same video. The stock renderer is the default and is fast because the photos are local files. The animated renderer is code-drawn (Canvas/HTML/GSAP) and also runs through HyperFrames; it needs no network and is fast on the CPU-only server. Stock photos are searched once per query and cached in `/data/cache/stock` (image + attribution sidecar), so re-renders and repeated topics reuse them without network calls. The stock renderer needs outbound HTTPS to `commons.wikimedia.org` and `api.openverse.org`; if neither answers, the worker logs the reason and falls back to the Three.js 3D scene. Three.js animation is deterministic through the `hf-seek` protocol. On a machine with hardware WebGL the 3D canvas renders at full resolution with shadows; when Chromium falls back to software WebGL (the CPU-only Lenovo server) the page automatically renders the 3D canvas at a lower internal resolution without shadows to keep render time down. If the 3D stage fails, the worker logs the reason and uses the 2D HyperFrames renderer, then the ffmpeg/ASS fallback. `HYPERFRAMES_QUALITY` (`draft`, `looks`, `delivery`), `HYPERFRAMES_WORKERS` (default 2), `HYPERFRAMES_TIMEOUT_MS`, `HYPERFRAMES_STOCK_WORKERS` / `HYPERFRAMES_STOCK_TIMEOUT_MS`, `HYPERFRAMES_3D_WORKERS` and `HYPERFRAMES_3D_TIMEOUT_MS` (default 120 minutes) tune the render. Software-WebGL 3D renders are much slower than 2D or GPU renders; a 60 s short can take roughly 30 minutes on the Lenovo CPU, so leave it running in the background.
+The host needs Chromium (an unconfined build: Playwright's or the distro package), the HyperFrames CLI and the `three` package. All topic animations are deterministic: every frame is drawn from timeline time, and the same script renders the same video. The stock renderer is the default and is fast because the photos are local files. The animated renderer is code-drawn (Canvas/HTML/GSAP) and also runs through HyperFrames; it needs no network and is fast on the CPU-only server. Stock photos are searched once per query and cached in `<DATA_DIR>/cache/stock` (image + attribution sidecar), so re-renders and repeated topics reuse them without network calls. The stock renderer needs outbound HTTPS to `commons.wikimedia.org` and `api.openverse.org`; if neither answers, the worker logs the reason and falls back to the Three.js 3D scene. Three.js animation is deterministic through the `hf-seek` protocol. On a machine with hardware WebGL the 3D canvas renders at full resolution with shadows; when Chromium falls back to software WebGL (the CPU-only Lenovo server) the page automatically renders the 3D canvas at a lower internal resolution without shadows to keep render time down. If the 3D stage fails, the worker logs the reason and uses the 2D HyperFrames renderer, then the ffmpeg/ASS fallback. `HYPERFRAMES_QUALITY` (`draft`, `looks`, `delivery`), `HYPERFRAMES_WORKERS` (default 2), `HYPERFRAMES_TIMEOUT_MS`, `HYPERFRAMES_STOCK_WORKERS` / `HYPERFRAMES_STOCK_TIMEOUT_MS`, `HYPERFRAMES_3D_WORKERS` and `HYPERFRAMES_3D_TIMEOUT_MS` (default 120 minutes) tune the render. Software-WebGL 3D renders are much slower than 2D or GPU renders; a 60 s short can take roughly 30 minutes on the Lenovo CPU, so leave it running in the background.
 
 ## Captions language
 
@@ -200,28 +189,28 @@ On failure/rate-limit the worker moves to the next key and then to the next prov
 ## Ops dashboard
 
 Log in and open **/ops** (also linked from the header) to:
-- see web/worker container state and data-disk usage;
+- see web/worker service state and data-disk usage;
 - start, stop or restart the worker and restart the web app;
 - read recent web/worker logs;
 - edit allowlisted `.env` values (DeepSeek key/base URL/model, Whisper model, worker poll interval, max upload size, app base URL, cookie secure flag) - secrets are never displayed;
 - save `.env` and optionally restart the services, or change the login password.
 
-A small internal-only `ops` container (not published to the host, token-authenticated) talks to the Docker socket and writes `.env`; the web app only calls its allowlisted endpoints. Stopping the web app would make the dashboard unreachable, so the UI only offers restart for web. Changing `.env` values requires a restart to take effect; the "Save & restart services" button handles that. The app loads `/config/.env` at startup inside the containers, and `OPS_TOKEN` must be set in `.env` (at least 16 characters, e.g. `openssl rand -hex 32`).
+A small internal-only `ops` sidecar (`127.0.0.1:4100`, token-authenticated) drives the systemd user units and writes `.env`; the web app only calls its allowlisted endpoints. Stopping the web app would make the dashboard unreachable, so the UI only offers restart for web. Changing `.env` values requires a restart to take effect; the "Save & restart services" button handles that. The services load the repo-root `.env` at startup, and `OPS_TOKEN` must be set in `.env` (at least 16 characters, e.g. `openssl rand -hex 32`).
 
 ## Updating yt-dlp
 
-yt-dlp changes often; update it inside the worker image when a site breaks:
+yt-dlp changes often; update it in the worker venv when a site breaks:
 
 ```bash
-docker compose exec worker /opt/venv/bin/pip install -U yt-dlp
+~/.local/share/video-workflow/venv-whisper/bin/pip install -U yt-dlp
 ```
 
-or rebuild the worker image.
+then `systemctl --user restart video-workflow-worker`.
 
 ## Troubleshooting
 
-- **Job fails at planning/metadata**: check `DEEPSEEK_API_KEY` in `.env` (restart the worker after changing it) and the job's error banner / `/data/jobs/<id>/logs/worker.log`.
-- **Job fails at transcription**: the worker image must have faster-whisper and ffmpeg. The first run downloads the model; check disk space in `/mnt/nas`.
+- **Job fails at planning/metadata**: check `DEEPSEEK_API_KEY` in `.env` (restart the worker after changing it) and the job's error banner / `<DATA_DIR>/jobs/<id>/logs/worker.log`.
+- **Job fails at transcription**: the host must have faster-whisper (`venv-whisper`) and ffmpeg. The first run downloads the model; check disk space in `/mnt/nas`.
 - **No audio track / no speech**: jobs fail with a readable message and can be retried with another source.
 - **Upload rejected**: files up to `MAX_UPLOAD_MB` (default 2048) and extensions mp4, mov, mkv, webm, m4v, avi are accepted.
 - **Port conflict**: the app uses 3100; do not change it to 3000 on the server (other services use 8080-8096/9099).

@@ -160,18 +160,3 @@ export function updateEnvText(text, changes) {
   }
   return `${out.join('\n')}\n`;
 }
-
-/** Decode Docker's 8-byte multiplexed log frames (falls back to raw text for TTY containers). */
-export function demuxDockerLogs(buffer) {
-  if (!Buffer.isBuffer(buffer)) buffer = Buffer.from(buffer);
-  const parts = [];
-  let offset = 0;
-  while (offset + 8 <= buffer.length) {
-    const size = buffer.readUInt32BE(offset + 4);
-    if (size > buffer.length - offset - 8) break;
-    parts.push(buffer.subarray(offset + 8, offset + 8 + size).toString('utf8'));
-    offset += 8 + size;
-  }
-  if (parts.length === 0) return buffer.toString('utf8');
-  return parts.join('');
-}
