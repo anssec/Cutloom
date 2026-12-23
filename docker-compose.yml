@@ -1,0 +1,59 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      PORT: "3100"
+      ENV_FILE: /config/.env
+      OPS_URL: http://ops:4100
+    ports:
+      - "3100:3100"
+    volumes:
+      - "${HOST_DATA_DIR:-/mnt/nas/video-workflow}:/data"
+      - "./:/config:ro"
+    depends_on:
+      - ops
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      ENV_FILE: /config/.env
+      HOME: /home/anshul
+      ANTIGRAVITY_CLI: /usr/local/bin/agy
+      VOICE_PYTHON: /opt/voice-venv/bin/python
+      VOICE_REFERENCE: /data/voices/owner/reference.wav
+      VOICE_REFERENCE_HI: /data/voices/owner/reference-hi.wav
+      HF_HOME: /data/models/huggingface
+      TORCH_HOME: /data/models/torch
+      WHISPER_PYTHON: /opt/venv/bin/python
+      YTDLP_PATH: /opt/venv/bin/yt-dlp
+    volumes:
+      - "${HOST_DATA_DIR:-/mnt/nas/video-workflow}:/data"
+      - "./:/config:ro"
+      - "/home/anshul/.local/bin/agy:/usr/local/bin/agy:ro"
+      - "/home/anshul/.gemini:/home/anshul/.gemini"
+      - "/home/anshul/.config/antigravity:/home/anshul/.config/antigravity"
+    restart: unless-stopped
+
+  ops:
+    build:
+      context: .
+      dockerfile: apps/ops/Dockerfile
+    env_file: .env
+    environment:
+      OPS_PORT: "4100"
+      ENV_FILE: /project/.env
+      DATA_DIR: /data
+    volumes:
+      - "/var/run/docker.sock:/var/run/docker.sock"
+      - "./:/project"
+      - "${HOST_DATA_DIR:-/mnt/nas/video-workflow}:/data:ro"
+    restart: unless-stopped

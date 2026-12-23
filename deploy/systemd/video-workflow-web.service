@@ -1,0 +1,22 @@
+[Unit]
+Description=Video Workflow web (Next.js standalone, native)
+After=network-online.target video-workflow-ops.service
+Wants=network-online.target
+Requires=video-workflow-ops.service
+
+[Service]
+Type=simple
+WorkingDirectory=/home/anshul/video-workflow/apps/web/.next/standalone
+Environment=NODE_ENV=production
+Environment=PORT=3100
+Environment=HOSTNAME=0.0.0.0
+Environment=DATA_DIR=/mnt/nas/video-workflow
+Environment=ENV_FILE=/home/anshul/video-workflow/.env
+Environment=OPS_URL=http://127.0.0.1:4100
+Environment=PATH=/home/anshul/.nvm/versions/node/v24.22.2/bin:/home/anshul/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/home/anshul/.nvm/versions/node/v24.22.2/bin/node --import /home/anshul/video-workflow/apps/web/load-env.mjs apps/web/server.js
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

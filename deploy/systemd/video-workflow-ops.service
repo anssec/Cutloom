@@ -1,0 +1,21 @@
+[Unit]
+Description=Video Workflow ops sidecar (native systemd backend)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/anshul/video-workflow/apps/ops
+EnvironmentFile=/home/anshul/video-workflow/.env
+Environment=OPS_PORT=4100
+Environment=OPS_BACKEND=native
+Environment=OPS_UNIT_PREFIX=video-workflow-
+Environment=ENV_FILE=/home/anshul/video-workflow/.env
+Environment=DATA_DIR=/mnt/nas/video-workflow
+Environment=PATH=/home/anshul/.nvm/versions/node/v24.22.2/bin:/home/anshul/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/home/anshul/.nvm/versions/node/v24.22.2/bin/node src/index.mjs
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

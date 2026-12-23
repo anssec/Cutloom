@@ -1,0 +1,26 @@
+node_modules/
+.next/
+out/
+data/
+.env
+.env.*
+!.env.example
+*.sqlite*
+coverage/
+.DS_Store
+dist/
+.tools/
+.corepack/
+.npm-cache/
+.superpowers/
+
+__pycache__/
+*.pyc
+._*
+
+# Private voice sample (stored on the server in /data/voices)
+Recording for ai voice cloning.m4a
+hindi voice over.m4a
+
+# TypeScript incremental build info
+*.tsbuildinfo

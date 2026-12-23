@@ -1,0 +1,28 @@
+[Unit]
+Description=Video Workflow worker (media pipeline, native)
+After=network-online.target video-workflow-ops.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/anshul/video-workflow/apps/worker
+Environment=HOME=/home/anshul
+Environment=DATA_DIR=/mnt/nas/video-workflow
+Environment=ENV_FILE=/home/anshul/video-workflow/.env
+Environment=PATH=/home/anshul/.nvm/versions/node/v24.22.2/bin:/home/anshul/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=ANTIGRAVITY_CLI=/home/anshul/.local/bin/agy
+Environment=VOICE_PYTHON=/home/anshul/.local/share/video-workflow/venv-voice/bin/python
+Environment=WHISPER_PYTHON=/home/anshul/.local/share/video-workflow/venv-whisper/bin/python
+Environment=YTDLP_PATH=/home/anshul/.local/share/video-workflow/venv-whisper/bin/yt-dlp
+Environment=VOICE_REFERENCE=/mnt/nas/video-workflow/voices/owner/reference.wav
+Environment=VOICE_REFERENCE_HI=/mnt/nas/video-workflow/voices/owner/reference-hi.wav
+Environment=HF_HOME=/mnt/nas/video-workflow/models/huggingface
+Environment=TORCH_HOME=/mnt/nas/video-workflow/models/torch
+Environment=HYPERFRAMES_BROWSER_PATH=/home/anshul/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome
+Environment=OMP_NUM_THREADS=4
+ExecStart=/home/anshul/video-workflow/node_modules/.bin/tsx src/index.ts
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
