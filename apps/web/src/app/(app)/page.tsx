@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { listJobs } from '@video-workflow/core/db';
+import { isWorkerAlive, listJobs } from '@video-workflow/core/db';
 import { isProcessingState } from '@video-workflow/core/domain';
 import { DeleteJobButton } from '@/components/DeleteJobButton';
 import { getDb } from '@/lib/db';
@@ -10,7 +10,10 @@ const modeLabel: Record<string, string> = { url: 'Link', upload: 'Uploaded', top
 const formatLabel: Record<string, string> = { short: 'Short 9:16', long: 'Long 16:9' };
 
 export default function DashboardPage() {
-  const jobs = listJobs(getDb());
+  const db = getDb();
+  const jobs = listJobs(db);
+  // A job stuck in a processing state (worker crashed) must still be removable here.
+  const workerAlive = isWorkerAlive(db);
   return (
     <div>
       <div className="flex items-center justify-between gap-4">
@@ -35,7 +38,9 @@ export default function DashboardPage() {
                 <span className="rounded bg-black/10 px-2 py-0.5 text-xs dark:bg-white/10">{job.state}</span>
                 <span className="ml-auto text-xs opacity-60">{new Date(job.createdAt).toLocaleString()}</span>
               </Link>
-              {!isProcessingState(job.state) && <DeleteJobButton jobId={job.id} label="Delete" />}
+              {(!isProcessingState(job.state) || !workerAlive) && (
+                <DeleteJobButton jobId={job.id} label="Delete" />
+              )}
             </li>
           ))}
         </ul>

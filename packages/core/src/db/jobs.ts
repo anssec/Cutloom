@@ -226,10 +226,17 @@ export type DeleteJobResult =
  * Permanently removes a job and its database history. Files are removed by the caller
  * (web API) using the returned job id/input, because only it owns the data directory.
  */
-export function deleteJobPermanently(db: Db, id: string): DeleteJobResult {
+export function deleteJobPermanently(
+  db: Db,
+  id: string,
+  options: { force?: boolean } = {},
+): DeleteJobResult {
   const job = getJob(db, id);
   if (!job) return { ok: false, code: 'not_found' };
-  if (isProcessingState(job.state)) return { ok: false, code: 'processing' };
+  // Jobs in a processing state are only deletable when the caller has verified the
+  // worker is gone (force) — otherwise a running step would keep writing into a
+  // job directory that no longer exists.
+  if (isProcessingState(job.state) && !options.force) return { ok: false, code: 'processing' };
   const run = db.transaction(() => {
     for (const table of ['usage', 'feedback', 'uploads', 'assets', 'versions', 'job_events']) {
       db.prepare(`DELETE FROM ${table} WHERE job_id = ?`).run(id);

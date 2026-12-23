@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createSessionToken, SESSION_COOKIE } from '@video-workflow/core/auth';
-import { createJob, getJob, transitionJob } from '@video-workflow/core/db';
+import { createJob, getJob, touchWorkerHeartbeat, transitionJob } from '@video-workflow/core/db';
 import { DELETE } from '../src/app/api/jobs/[id]/route';
 import { getDb, resetDbForTests } from '../src/lib/db';
 
@@ -25,8 +25,8 @@ afterEach(() => {
   dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }));
 });
 
-function request(id: string, withCookie = true): Request {
-  return new Request(`http://localhost/api/jobs/${id}`, {
+function request(id: string, withCookie = true, query = ''): Request {
+  return new Request(`http://localhost/api/jobs/${id}${query}`, {
     method: 'DELETE',
     headers: withCookie ? { cookie } : {},
   });
@@ -73,5 +73,45 @@ describe('DELETE /api/jobs/[id]', () => {
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ error: 'job_processing' });
     expect(getJob(getDb(), job.id)).not.toBeNull();
+  });
+
+  it('force-deletes a stuck processing job when no worker heartbeat is recent', async () => {
+    const job = createJob(getDb(), {
+      mode: 'url',
+      format: 'short',
+      targetDurationSec: 60,
+      input: { url: 'https://www.youtube.com/watch?v=abc' },
+    });
+    const res = await DELETE(request(job.id, true, '?force=1'), { params: Promise.resolve({ id: job.id }) });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    expect(getJob(getDb(), job.id)).toBeNull();
+  });
+
+  it('refuses the force path while a worker heartbeat is fresh', async () => {
+    const job = createJob(getDb(), {
+      mode: 'url',
+      format: 'short',
+      targetDurationSec: 60,
+      input: { url: 'https://www.youtube.com/watch?v=abc' },
+    });
+    touchWorkerHeartbeat(getDb());
+    const res = await DELETE(request(job.id, true, '?force=1'), { params: Promise.resolve({ id: job.id }) });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: 'worker_running' });
+    expect(getJob(getDb(), job.id)).not.toBeNull();
+  });
+
+  it('force-deletes a stuck job again once the worker heartbeat goes stale', async () => {
+    const job = createJob(getDb(), {
+      mode: 'url',
+      format: 'short',
+      targetDurationSec: 60,
+      input: { url: 'https://www.youtube.com/watch?v=abc' },
+    });
+    touchWorkerHeartbeat(getDb(), new Date(Date.now() - 10 * 60_000));
+    const res = await DELETE(request(job.id, true, '?force=1'), { params: Promise.resolve({ id: job.id }) });
+    expect(res.status).toBe(200);
+    expect(getJob(getDb(), job.id)).toBeNull();
   });
 });

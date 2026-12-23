@@ -195,10 +195,7 @@ export function JobPageClient({ jobId }: { jobId: string }) {
               {job.cancelRequested ? 'Cancelling...' : 'Cancel job'}
             </button>
           )}
-          {!processing && job.state !== 'failed' && job.state !== 'cancelled' && job.state !== 'completed' && (
-            <DeleteJobButton jobId={job.id} onError={setActionError} />
-          )}
-          {!processing && (job.state === 'failed' || job.state === 'cancelled' || job.state === 'completed') && (
+          {(!processing || detail?.workerAlive === false) && (
             <DeleteJobButton jobId={job.id} onError={setActionError} />
           )}
         </div>

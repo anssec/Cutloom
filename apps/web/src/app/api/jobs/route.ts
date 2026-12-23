@@ -9,6 +9,7 @@ import { TARGET_DURATION, TOPIC_ANIMATED_STYLES, type JobFormat } from '@video-w
 import { getOwnerFromRequest, unauthorizedJson } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import { uploadsDir } from '@/lib/paths';
+import { withApiErrors } from '@/lib/api';
 
 export const runtime = 'nodejs';
 
@@ -32,7 +33,9 @@ function json(body: unknown, status: number): Response {
   return NextResponse.json(body, { status });
 }
 
-export async function POST(request: Request): Promise<Response> {
+export const POST = withApiErrors(async (
+  request: Request
+): Promise<Response> => {
   if (!getOwnerFromRequest(request)) return unauthorizedJson();
 
   let body: unknown;
@@ -108,9 +111,11 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   return json({ error: 'invalid_mode' }, 400);
-}
+});
 
-export async function GET(request: Request): Promise<Response> {
+export const GET = withApiErrors(async (
+  request: Request
+): Promise<Response> => {
   if (!getOwnerFromRequest(request)) return unauthorizedJson();
   return NextResponse.json(cleanDisplayDeep({ jobs: listJobs(getDb()) }));
-}
+});

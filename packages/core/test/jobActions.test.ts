@@ -7,6 +7,7 @@ import { createJob, getJob, listJobEvents, transitionJob } from '../src/db/jobs'
 import { getLatestFeedback, listFeedback } from '../src/db/feedback';
 import { addVersion, getLatestVersion, listVersions } from '../src/db/versions';
 import { performJobAction } from '../src/services/jobActions';
+import { touchWorkerHeartbeat } from '../src/db/settings';
 import type { JobState } from '../src/domain/job';
 
 const dirs: string[] = [];
@@ -283,7 +284,7 @@ describe('complete, cancel and retry', () => {
     expect(performJobAction(db, jobId, { type: 'cancel' })).toMatchObject({ ok: false, code: 'invalid_state' });
   });
 
-  it('flags cancelRequested for a processing job without changing state', () => {
+  it('flags cancelRequested for a processing job while a worker is alive', () => {
     const dir = mkdtempSync(join(tmpdir(), 'vw-actions-'));
     dirs.push(dir);
     const db = openDb(join(dir, 'app.sqlite3'));
@@ -294,8 +295,25 @@ describe('complete, cancel and retry', () => {
       targetDurationSec: 60,
       input: { url: 'https://www.youtube.com/watch?v=abc' },
     });
+    touchWorkerHeartbeat(db);
     expect(performJobAction(db, job.id, { type: 'cancel' }).ok).toBe(true);
     expect(getJob(db, job.id)).toMatchObject({ state: 'ingesting', cancelRequested: true });
+  });
+
+  it('cancels a processing job immediately when no worker heartbeat is recent', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vw-actions-'));
+    dirs.push(dir);
+    const db = openDb(join(dir, 'app.sqlite3'));
+    dbs.push(db);
+    const job = createJob(db, {
+      mode: 'url',
+      format: 'short',
+      targetDurationSec: 60,
+      input: { url: 'https://www.youtube.com/watch?v=abc' },
+    });
+    touchWorkerHeartbeat(db, new Date(Date.now() - 10 * 60_000));
+    expect(performJobAction(db, job.id, { type: 'cancel' }).ok).toBe(true);
+    expect(getJob(db, job.id)).toMatchObject({ state: 'cancelled', cancelRequested: false });
   });
 
   it('retries a failed job from its recorded errorState and clears the error', () => {

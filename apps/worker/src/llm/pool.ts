@@ -1,6 +1,7 @@
 import { z, type ZodType } from 'zod';
 import { DeepSeekClient, DeepSeekError, DeepSeekValidationError, type CompleteJsonArgs } from './deepseek';
 import { runCommand } from '../tools/exec';
+import { parseLlmJson } from './parse';
 
 export interface LlmProvider {
   name: string;
@@ -151,9 +152,11 @@ export async function completeWithAntigravity<T>(
       }
     }
   }
-  const parsed = args.schema.safeParse(candidate);
-  if (!parsed.success) {
-    throw new DeepSeekValidationError(`Antigravity CLI returned an invalid reply for task ${args.task}`);
+  const parsed = parseLlmJson(args.schema, candidate);
+  if (!parsed.ok) {
+    throw new DeepSeekValidationError(
+      `Antigravity CLI returned an invalid reply for task ${args.task}: ${parsed.message}`,
+    );
   }
   return {
     data: parsed.data,

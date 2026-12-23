@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
+type DeleteResponse = { error?: string; message?: string; warnings?: string[] };
+
 export function DeleteJobButton({
   jobId,
   label = 'Delete permanently',
@@ -17,6 +19,21 @@ export function DeleteJobButton({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
 
+  function report(message: string) {
+    if (onError) onError(message);
+    else window.alert(message);
+  }
+
+  async function send(force: boolean): Promise<{ res: Response; data: DeleteResponse } | null> {
+    try {
+      const res = await fetch(`/api/jobs/${jobId}${force ? '?force=1' : ''}`, { method: 'DELETE' });
+      const data = (await res.json().catch(() => ({}))) as DeleteResponse;
+      return { res, data };
+    } catch {
+      return null;
+    }
+  }
+
   async function onDelete() {
     if (
       !window.confirm(
@@ -27,32 +44,46 @@ export function DeleteJobButton({
     }
     setBusy(true);
     try {
-      const res = await fetch(`/api/jobs/${jobId}`, { method: 'DELETE' });
-      if (res.status === 401) {
+      let attempt = await send(false);
+      if (!attempt) {
+        report('Could not reach the server.');
+        return;
+      }
+      if (attempt.res.status === 401) {
         router.push('/login');
         return;
       }
-      const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
-      if (!res.ok) {
-        const message =
-          data.message ??
-          (data.error === 'job_processing'
-            ? 'Cancel the running job first, wait for it to stop, then delete it.'
-            : 'Could not delete this job.');
-        if (onError) onError(message);
-        else window.alert(message);
+      if (attempt.res.status === 409 && attempt.data.error === 'job_processing') {
+        // The job is still marked as processing. If the worker is alive the API refuses the
+        // force path; if it is dead the user can clear the stuck job here.
+        const confirmed = window.confirm(
+          'This job is still marked as running. The worker appears to be inactive, so it can be deleted anyway. Delete it?',
+        );
+        if (!confirmed) return;
+        attempt = await send(true);
+        if (!attempt) {
+          report('Could not reach the server.');
+          return;
+        }
+        if (attempt.res.status === 401) {
+          router.push('/login');
+          return;
+        }
+      }
+      if (!attempt.res.ok) {
+        report(attempt.data.message ?? 'Could not delete this job.');
         return;
       }
+      const warnings = attempt.data.warnings ?? [];
       if (redirectTo) {
         router.push(redirectTo);
         router.refresh();
       } else {
         router.refresh();
       }
-    } catch {
-      const message = 'Could not reach the server.';
-      if (onError) onError(message);
-      else window.alert(message);
+      if (warnings.length > 0) {
+        report(`The job was deleted, but some leftover files could not be removed (${warnings.join(', ')}).`);
+      }
     } finally {
       setBusy(false);
     }

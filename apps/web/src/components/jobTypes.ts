@@ -47,6 +47,7 @@ export interface ApiJobDetail {
   assets: unknown[];
   versions: ApiVersion[];
   derivedCaptions?: CaptionTrack;
+  workerAlive?: boolean;
 }
 
 export interface VideoVersion {

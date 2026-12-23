@@ -9,11 +9,11 @@
 #   - Node 22+ and pnpm 12 (corepack enable pnpm), ffmpeg, python3
 #   - uv (for the Python venvs) or python3 -m venv fallback
 #   - .env at the repo root (see .env.example) with OPS_TOKEN, SESSION_SECRET, keys
-#   - data dir (jobs, models, voices, sqlite) on the host, default /mnt/nas/video-workflow
+#   - data dir (jobs, models, voices, sqlite) on the host, default /mnt/nas/video-workflow/data
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DATA_DIR="${DATA_DIR:-/mnt/nas/video-workflow}"
+DATA_DIR="${DATA_DIR:-/mnt/nas/video-workflow/data}"
 VENV_ROOT="${VENV_ROOT:-$HOME/.local/share/video-workflow}"
 NODE_BIN_DIR="${NODE_BIN_DIR:-$(dirname "$(command -v node)")}"
 UNIT_DIR="$HOME/.config/systemd/user"
@@ -87,7 +87,7 @@ echo "==> Rendering systemd --user units (node: $NODE_BIN_DIR, browser: ${BROWSE
 render() {
   sed -e "s|/home/anshul/video-workflow|$REPO|g" \
       -e "s|/home/anshul/.nvm/versions/node/v24.22.2/bin|$NODE_BIN_DIR|g" \
-      -e "s|/mnt/nas/video-workflow|$DATA_DIR|g" \
+      -e "s|/mnt/nas/video-workflow/data|$DATA_DIR|g" \
       -e "s|/home/anshul/.local/share/video-workflow|$VENV_ROOT|g" \
       -e "s|/home/anshul|$HOME|g" \
       -e "s|HYPERFRAMES_BROWSER_PATH=.*|HYPERFRAMES_BROWSER_PATH=${BROWSER:-}|" \

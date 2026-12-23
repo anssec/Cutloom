@@ -1,11 +1,29 @@
 import { createReadStream, statSync } from 'node:fs';
+import path from 'node:path';
 import { Readable } from 'node:stream';
 import { getAsset, getJob } from '@video-workflow/core/db';
 import { getOwnerFromRequest, unauthorizedJson } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import { resolveStoredPath } from '@/lib/paths';
+import { withApiErrors } from '@/lib/api';
 
 export const runtime = 'nodejs';
+
+const CONTENT_TYPES: Record<string, string> = {
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.json': 'application/json; charset=utf-8',
+  '.srt': 'text/plain; charset=utf-8',
+  '.vtt': 'text/vtt; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+};
 
 function notFound(): Response {
   return Response.json({ error: 'not_found' }, { status: 404 });
@@ -15,10 +33,10 @@ function rangeNotSatisfiable(size: number): Response {
   return new Response(null, { status: 416, headers: { 'content-range': `bytes */${size}` } });
 }
 
-export async function GET(
+export const GET = withApiErrors(async (
   request: Request,
   ctx: { params: Promise<{ id: string; assetId: string }> },
-): Promise<Response> {
+): Promise<Response> => {
   if (!getOwnerFromRequest(request)) return unauthorizedJson();
   const { id, assetId } = await ctx.params;
   const db = getDb();
@@ -74,17 +92,22 @@ export async function GET(
     });
   }
 
+  const lowerPath = filePath.toLowerCase();
+  const contentType =
+    CONTENT_TYPES[Object.keys(CONTENT_TYPES).find((ext) => lowerPath.endsWith(ext)) ?? ''] ??
+    'application/octet-stream';
   const headers = new Headers({
-    'content-type': filePath.toLowerCase().endsWith('.mp4') ? 'video/mp4' : 'application/octet-stream',
+    'content-type': contentType,
     'content-length': String(end - start + 1),
     'accept-ranges': 'bytes',
   });
   if (status === 206) headers.set('content-range', `bytes ${start}-${end}/${size}`);
   if (new URL(request.url).searchParams.get('download') === '1') {
-    headers.set('content-disposition', 'attachment; filename="video.mp4"');
+    const downloadName = path.basename(filePath).replace(/["\r\n]/g, '_') || 'download';
+    headers.set('content-disposition', `attachment; filename="${downloadName}"`);
   }
 
   const nodeStream = createReadStream(filePath, { start, end });
   const webStream = Readable.toWeb(nodeStream) as unknown as ReadableStream<Uint8Array>;
   return new Response(webStream, { status, headers });
-}
+});

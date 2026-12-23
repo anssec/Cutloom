@@ -11,7 +11,7 @@ Environment=OPS_PORT=4100
 Environment=OPS_BACKEND=native
 Environment=OPS_UNIT_PREFIX=video-workflow-
 Environment=ENV_FILE=/home/anshul/video-workflow/.env
-Environment=DATA_DIR=/mnt/nas/video-workflow
+Environment=DATA_DIR=/mnt/nas/video-workflow/data
 Environment=PATH=/home/anshul/.nvm/versions/node/v24.22.2/bin:/home/anshul/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=/home/anshul/.nvm/versions/node/v24.22.2/bin/node src/index.mjs
 Restart=always

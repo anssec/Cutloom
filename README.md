@@ -62,7 +62,11 @@ units — ops sidecar (bound to `127.0.0.1:4100`), Next.js web on port 3100, and
 worker. The ops sidecar drives those units through `systemctl --user` / `journalctl`, so
 the Ops dashboard still shows status, streams logs and restarts/stops the services.
 
-- Host data directory: `/mnt/nas/video-workflow` (`DATA_DIR`).
+- Host data directory: `/mnt/nas/video-workflow/data` (`DATA_DIR`), owned by the app user.
+  The directory is nested inside the old container-era mount point because the earlier
+  root-owned files at `/mnt/nas/video-workflow/{jobs,cache,models,app.sqlite3}` could not be
+  renamed or deleted without root; those leftovers are safe to remove once the new
+  directory is in use (see Troubleshooting).
 - Layout: `app.sqlite3`, `jobs/<job_id>/{input,audio,render,logs}/`, `models/{whisper,huggingface}/`, `voices/owner/reference.wav`.
 
 ```bash
@@ -79,18 +83,32 @@ What the script sets up:
 - Units in `~/.config/systemd/user/`: `video-workflow-ops.service`,
   `video-workflow-web.service`, `video-workflow-worker.service` (templates live in
   `deploy/systemd/`).
-- Host paths: data stays in `/mnt/nas/video-workflow` (`DATA_DIR`), the env file is
+- Host paths: data stays in `/mnt/nas/video-workflow/data` (`DATA_DIR`), the env file is
   the repo-root `.env` (`ENV_FILE`), and `HYPERFRAMES_BROWSER_PATH` points at an
   unconfined Chromium (Playwright build or `/usr/bin/chromium`); the snap Chromium
   is confined and cannot read job directories outside `$HOME`.
 
 The data directory must be writable by the user running the services. If it was
-created by a previous containerised run (root-owned `app.sqlite3` / `jobs/`), the
-services fail with `attempt to write a readonly database`; fix it once with:
+created by a previous containerised run (root-owned `app.sqlite3` / `jobs/`), the API
+answers `503 storage_readonly` and the UI says the data directory is not writable. Fix the
+ownership of `DATA_DIR` and restart the units:
 
 ```bash
-sudo chown -R "$USER":"$USER" /mnt/nas/video-workflow
+sudo chown -R "$USER":"$USER" "$DATA_DIR"
+systemctl --user restart video-workflow-{ops,web,worker}
 ```
+
+The old root-owned container leftovers (now unused) can be removed once:
+
+```bash
+sudo rm -rf /mnt/nas/video-workflow/jobs /mnt/nas/video-workflow/cache \
+  /mnt/nas/video-workflow/models /mnt/nas/video-workflow/app.sqlite3* \
+  /mnt/nas/video-workflow/_root_owned_legacy
+```
+
+Jobs stuck in a processing state because the worker died mid-step can be removed from the
+dashboard: the delete button force-deletes them once the worker heartbeat (`settings` key
+`worker_heartbeat`, refreshed every 5 s) is more than 30 s old.
 
 Manage it like any user service:
 
@@ -162,7 +180,7 @@ There are two voice profiles:
 
 Choose **English** or **Hinglish (Hindi voice)** in the topic form. Hinglish writes Hindi narration in Devanagari (common English words allowed) and uses the multilingual voice model with your Hindi profile; captions are shown as Latin-script Hinglish. English uses the English profile and the Nano/Turbo model.
 
-To replace either profile, upload a clean 30-120 s WAV/MP3 to the server and convert it to the matching `/mnt/nas/video-workflow/voices/owner/reference*.wav` (24 kHz mono). The private samples are not committed to git.
+To replace either profile, upload a clean 30-120 s WAV/MP3 to the server and convert it to the matching `/mnt/nas/video-workflow/data/voices/owner/reference*.wav` (24 kHz mono). The private samples are not committed to git.
 
 ## Topic renderers and Chromium
 

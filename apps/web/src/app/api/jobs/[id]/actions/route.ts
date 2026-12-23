@@ -4,6 +4,7 @@ import { performJobAction, type JobAction } from '@video-workflow/core/services'
 import { cleanDisplayDeep } from '@video-workflow/core/domain';
 import { getOwnerFromRequest, unauthorizedJson } from '@/lib/auth';
 import { getDb } from '@/lib/db';
+import { withApiErrors } from '@/lib/api';
 
 export const runtime = 'nodejs';
 
@@ -86,10 +87,10 @@ const STATUS_BY_CODE: Record<string, number> = {
   invalid_input: 400,
 };
 
-export async function POST(
+export const POST = withApiErrors(async (
   request: Request,
   ctx: { params: Promise<{ id: string }> },
-): Promise<Response> {
+): Promise<Response> => {
   if (!getOwnerFromRequest(request)) return unauthorizedJson();
   let raw: unknown;
   try {
@@ -109,4 +110,4 @@ export async function POST(
     { error: result.code, message: result.message },
     { status: STATUS_BY_CODE[result.code] ?? 400 },
   );
-}
+});

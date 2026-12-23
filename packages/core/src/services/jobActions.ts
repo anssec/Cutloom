@@ -3,6 +3,7 @@ import { addJobEvent, getJob, transitionJob, updateJob } from '../db/jobs';
 import { listAssets } from '../db/assets';
 import { addFeedback } from '../db/feedback';
 import { addVersion, getLatestVersion, listVersions } from '../db/versions';
+import { isWorkerAlive } from '../db/settings';
 import { isProcessingState, type Job, type JobState } from '../domain/job';
 import { metadataSchemaFor } from '../domain/metadata';
 import { subtopicsSchema, topicScriptSchema } from '../domain/topic';
@@ -275,6 +276,12 @@ export function performJobAction(db: Db, jobId: string, action: JobAction): JobA
       }
       case 'cancel': {
         if (isProcessingState(job.state)) {
+          // With no live worker nothing would ever observe the flag, so the job would
+          // stay "processing" forever. Cancel it immediately in that case.
+          if (!isWorkerAlive(db) && transitionJob(db, jobId, job.state, 'cancelled')) {
+            addJobEvent(db, jobId, 'cancelled', 'Job cancelled (no worker was running).');
+            return { ok: true, job: getJob(db, jobId)! };
+          }
           updateJob(db, jobId, { cancelRequested: true });
           addJobEvent(db, jobId, 'cancel_requested', 'Cancellation requested.');
           return { ok: true, job: getJob(db, jobId)! };

@@ -6,6 +6,7 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { getOwnerFromRequest, unauthorizedJson } from '@/lib/auth';
 import { maxUploadBytes, uploadsDir } from '@/lib/paths';
+import { withApiErrors } from '@/lib/api';
 
 export const runtime = 'nodejs';
 
@@ -15,7 +16,9 @@ function json(body: unknown, status: number): Response {
   return Response.json(body, { status });
 }
 
-export async function POST(request: Request): Promise<Response> {
+export const POST = withApiErrors(async (
+  request: Request
+): Promise<Response> => {
   if (!getOwnerFromRequest(request)) return unauthorizedJson();
 
   const rawName = request.headers.get('x-file-name');
@@ -81,4 +84,4 @@ export async function POST(request: Request): Promise<Response> {
     ]);
     return json({ error: overLimit ? 'file_too_large' : 'upload_failed' }, overLimit ? 413 : 500);
   }
-}
+});

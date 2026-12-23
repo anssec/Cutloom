@@ -1,4 +1,5 @@
 import type { ZodType } from 'zod';
+import { parseLlmJson } from './parse';
 
 export class DeepSeekError extends Error {
   constructor(message: string) {
@@ -125,19 +126,27 @@ export class DeepSeekClient {
       }
 
       if (typeof content === 'string') {
+        let parsed: unknown;
+        let parseOk = false;
         try {
-          const parsed = JSON.parse(content) as unknown;
-          const data = args.schema.parse(parsed);
-          const usage = (payload as { usage?: { prompt_tokens?: number; completion_tokens?: number } } | null)?.usage;
-          return {
-            data,
-            usage: {
-              promptTokens: Number(usage?.prompt_tokens ?? 0),
-              completionTokens: Number(usage?.completion_tokens ?? 0),
-            },
-          };
-        } catch (error) {
-          lastProblem = error instanceof Error ? error.message : 'the reply did not match the required schema';
+          parsed = JSON.parse(content) as unknown;
+          parseOk = true;
+        } catch {
+          lastProblem = 'the reply was not valid JSON';
+        }
+        if (parseOk) {
+          const result = parseLlmJson(args.schema, parsed);
+          if (result.ok) {
+            const usage = (payload as { usage?: { prompt_tokens?: number; completion_tokens?: number } } | null)?.usage;
+            return {
+              data: result.data,
+              usage: {
+                promptTokens: Number(usage?.prompt_tokens ?? 0),
+                completionTokens: Number(usage?.completion_tokens ?? 0),
+              },
+            };
+          }
+          lastProblem = result.message;
         }
       } else{
         lastProblem = lastProblem || 'the reply had no text content';

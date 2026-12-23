@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { openDb } from '@video-workflow/core/db';
+import { openDb, touchWorkerHeartbeat } from '@video-workflow/core/db';
 import { loadConfig } from './config';
 import { runNextJob, sleep, type WorkerRuntime } from './runner';
 import { createSteps } from './steps';
@@ -71,6 +71,18 @@ async function main(): Promise<void> {
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 
+  // Heartbeat so the web API can tell a live worker from a dead one (a job stuck in a
+  // processing state while the heartbeat is stale is an orphan the user may force-delete).
+  const writeHeartbeat = () => {
+    try {
+      touchWorkerHeartbeat(db);
+    } catch (error) {
+      console.error('worker heartbeat failed', error);
+    }
+  };
+  writeHeartbeat();
+  const heartbeatTimer = setInterval(writeHeartbeat, 5_000);
+
   const runtime: WorkerRuntime = { steps, pollMs: config.pollMs, dataDir: config.dataDir };
   if (providers.length === 0 && !antigravityCommand) {
     console.warn('No LLM providers are configured (TokenHarbor/TokenRouter/DeepSeek/Antigravity); planning and metadata steps will fail.');
@@ -89,6 +101,7 @@ async function main(): Promise<void> {
       await sleep(config.pollMs);
     }
   }
+  clearInterval(heartbeatTimer);
   db.close();
   console.log('worker stopped');
 }

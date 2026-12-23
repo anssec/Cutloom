@@ -5,3 +5,4 @@ export * from './versions';
 export * from './assets';
 export * from './feedback';
 export * from './usage';
+export * from './settings';

@@ -10,7 +10,7 @@ WorkingDirectory=/home/anshul/video-workflow/apps/web/.next/standalone
 Environment=NODE_ENV=production
 Environment=PORT=3100
 Environment=HOSTNAME=0.0.0.0
-Environment=DATA_DIR=/mnt/nas/video-workflow
+Environment=DATA_DIR=/mnt/nas/video-workflow/data
 Environment=ENV_FILE=/home/anshul/video-workflow/.env
 Environment=OPS_URL=http://127.0.0.1:4100
 Environment=PATH=/home/anshul/.nvm/versions/node/v24.22.2/bin:/home/anshul/.local/bin:/usr/local/bin:/usr/bin:/bin
