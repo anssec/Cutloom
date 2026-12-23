@@ -100,6 +100,22 @@ describe('GET /api/jobs/[id]/media/[assetId]', () => {
     expect(res.headers.get('content-disposition')).toContain('video.mp4');
   });
 
+  it('serves assets whose stored path is a legacy container path (/data/...)', async () => {
+    const { db, jobId } = setup('legacy-bytes');
+    const legacyPath = `/data/jobs/${jobId}/video.mp4`;
+    const asset = addAsset(db, { jobId, kind: 'render', path: legacyPath });
+    const res = await getMedia(jobId, asset.id);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('video/mp4');
+    expect(await res.text()).toBe('legacy-bytes');
+  });
+
+  it('rejects a path that escapes the data directory', async () => {
+    const { db, jobId } = setup();
+    const asset = addAsset(db, { jobId, kind: 'render', path: '/etc/passwd' });
+    expect((await getMedia(jobId, asset.id)).status).toBe(404);
+  });
+
   it('requires auth and rejects a mismatched job/asset pair', async () => {
     const { db, jobId, assetId } = setup();
     expect((await getMedia(jobId, assetId, { auth: false })).status).toBe(401);

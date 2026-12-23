@@ -1,10 +1,9 @@
 import { createReadStream, statSync } from 'node:fs';
-import path from 'node:path';
 import { Readable } from 'node:stream';
 import { getAsset, getJob } from '@video-workflow/core/db';
 import { getOwnerFromRequest, unauthorizedJson } from '@/lib/auth';
 import { getDb } from '@/lib/db';
-import { dataDir } from '@/lib/paths';
+import { resolveStoredPath } from '@/lib/paths';
 
 export const runtime = 'nodejs';
 
@@ -27,9 +26,8 @@ export async function GET(
   const asset = getAsset(db, assetId);
   if (!asset || asset.jobId !== id) return notFound();
 
-  const root = path.resolve(dataDir());
-  const filePath = path.resolve(asset.path);
-  if (filePath !== root && !filePath.startsWith(`${root}${path.sep}`)) return notFound();
+  const filePath = resolveStoredPath(asset.path);
+  if (!filePath) return notFound();
 
   let size: number;
   try {

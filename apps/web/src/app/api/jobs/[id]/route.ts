@@ -11,7 +11,7 @@ import {
 } from '@video-workflow/core/domain';
 import { getOwnerFromRequest, unauthorizedJson } from '@/lib/auth';
 import { getDb } from '@/lib/db';
-import { dataDir } from '@/lib/paths';
+import { dataDir, resolveStoredPath } from '@/lib/paths';
 
 export const runtime = 'nodejs';
 
@@ -41,9 +41,10 @@ export async function GET(
   if (!hasCaptionVersion) {
     // Jobs created before caption tracks were stored still get an editable caption editor.
     const transcriptAsset = assets.filter((asset) => asset.kind === 'transcript').at(-1);
-    if (transcriptAsset && existsSync(transcriptAsset.path)) {
+    const transcriptPath = transcriptAsset ? resolveStoredPath(transcriptAsset.path) : null;
+    if (transcriptPath && existsSync(transcriptPath)) {
       try {
-        const transcript = transcriptSchema.parse(JSON.parse(readFileSync(transcriptAsset.path, 'utf8')));
+        const transcript = transcriptSchema.parse(JSON.parse(readFileSync(transcriptPath, 'utf8')));
         const track = buildCaptionTrack(transcript);
         if (track.cues.length > 0) derivedCaptions = track;
       } catch {
